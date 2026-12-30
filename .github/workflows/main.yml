@@ -1,55 +1,26 @@
-name: Build APK
-
-on:
-  push:
-    branches: [main, master]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
+name: AL LEGEND APK
+on: workflow_dispatch
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Unzip project
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '22' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: Android SDK
         run: |
-          unzip -q -o MusicPlayer-Android.zip -d _tmp
-          rm -rf _tmp/music-player/.github
-          cp -r _tmp/music-player/. .
-          rm -rf _tmp
-
-      - name: Fix gradle files
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" >/dev/null
+      - name: Sources
         run: |
-          echo "// root" > build.gradle.kts
-          sed -i 's|id("com.android.application")$|id("com.android.application") version "8.5.2"|; s|id("org.jetbrains.kotlin.android")$|id("org.jetbrains.kotlin.android") version "1.9.24"|' app/build.gradle.kts
-          head -5 app/build.gradle.kts
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-
-      - name: Build debug APK
-        run: |
-          gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk MusicPlayer.apk
-
+          node android/scripts/fetch-hev.js
+          node scripts/fetch-tor.js --android
+      - name: Build
+        working-directory: android
+        run: bash scripts/gradle-retry.sh --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: MusicPlayer-apk
-          path: MusicPlayer.apk
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: AL music APK
-          files: MusicPlayer.apk
-          make_latest: true
+          name: AL-LEGEND-apk
+          path: android/app/build/outputs/apk/debug/*.apk
